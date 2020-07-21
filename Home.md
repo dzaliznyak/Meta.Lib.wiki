@@ -1,3 +1,3 @@
 Welcome to the Meta.Lib wiki!
 
-Frequently Asked Questions
+[[Frequently Asked Questions|FAQ]]
