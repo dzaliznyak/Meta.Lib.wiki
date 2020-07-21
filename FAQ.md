@@ -1,4 +1,4 @@
-# "Access to path is denied" error
+# "Access to the path is denied" error
 
 You may receive this message if the server-side MetaPubSub runs in a Windows process with elevated permissions but the client process is not. In this case, you need to define your own delegate method to create NamedPipeServerStream.
 
