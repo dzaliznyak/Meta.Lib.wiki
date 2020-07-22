@@ -21,3 +21,42 @@ hub.StartServer("Meta", () =>
 ```
 
 
+***
+
+# Detecting Connected and Disconnected events
+
+There are four built-in message you can subscribe for:
+* RemoteClientConnectedEvent - publishes on the server hub when a client connects
+* RemoteClientDisconnectedEvent - publishes on the server hub when a client disconnects
+* ConnectedToServerEvent - publishes on the client hub when it connects to the server
+* DisconnectedFromServerEvent - publishes on the client hub when it disconnects from the server
+
+You can subscribe RemoteClientConnectedEvent and RemoteClientDisconnectedEvent on the server hub. These events have following properties:
+* DateTime Timestamp - date and time when connection/disconnection event has happened (local server time)
+* int TotalClientsCount - total count of the clients after the event
+
+You can subscribe ConnectedToServerEvent on the client hub. It has the following properties:
+* DateTime Timestamp - date and time when connection/disconnection event has happened (local client time)
+
+You can subscribe DisconnectedFromServerEvent on the client hub. It has the following properties:
+* DateTime Timestamp - date and time when connection/disconnection event has happened (local client time)
+* bool LostConnection - if true than connection was lost for some reason, otherwise it has been closed using DisconnectFromServer method 
+
+Example:
+
+```c#
+// server ------------------------
+var serverHub = CreateServerHub();
+
+serverHub.Subscribe<RemoteClientConnectedEvent>(ConnectedHandler);
+serverHub.Subscribe<RemoteClientDisconnectedEvent>(DisconnectedHandler);
+
+// local hub creation
+var hub = new MetaPubSub();
+
+hub.Subscribe<ConnectedToServerEvent>(ConnectedToServerHandler);
+hub.Subscribe<DisconnectedFromServerEvent>(DisconnectedFromServerHandler);
+
+await hub.ConnectToServer(serverHub.PipeName);
+await hub.DisconnectFromServer();
+```
