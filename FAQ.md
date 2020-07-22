@@ -1,3 +1,10 @@
+# Table Of Contents
+"Access to the path is denied" error
+Detecting Connected and Disconnected events
+ConnectToServer vs TryConnectToServer and SubscribeOnServer vs TrySubscribeOnServer
+
+***
+
 # "Access to the path is denied" error
 
 You may receive this message if the server-side MetaPubSub runs in a Windows process with elevated permissions but the client process is not. In this case, you need to define your own delegate method to create NamedPipeServerStream.
@@ -60,3 +67,12 @@ hub.Subscribe<DisconnectedFromServerEvent>(DisconnectedFromServerHandler);
 await hub.ConnectToServer(serverHub.PipeName);
 await hub.DisconnectFromServer();
 ```
+
+***
+
+# ConnectToServer vs TryConnectToServer and SubscribeOnServer vs TrySubscribeOnServer
+The client re-establishes a lost connection with the server automatically. But what if the connection to the server is not yet established when the client starts? The client will get an exception when trying to call the SubscribeOnServer method. Next, we can implement the logic of waiting for a connection and subscribe for all the necessary events. But this must be done for each class that subscribes to events on the server, which leads to source code growth and duplication. In this case, the TryConnect and TrySubscribeOnServer methods come to the rescue.
+* TryConnect - connection to the server will be established as soon as it is available. Returns true if the connection has been established during the call otherwise returns false.
+* TrySubscribeOnServer - Subscribes to a message locally and then trying to subscribe on the server. If the server not connected returns false. Subscription will be made automatically after the server connection.
+
+Using these methods, you no longer need to worry about whether there is a connection to the server at the time of the method call.
