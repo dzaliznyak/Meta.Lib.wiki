@@ -55,19 +55,20 @@ You can subscribe `DisconnectedFromServerEvent` on the client hub. It has the fo
 Example:
 
 ```c#
-// server ------------------------
-var serverHub = CreateServerHub();
+// server hub
+var serverHub = new MetaPubSub();
+serverHub.StartServer("Meta");
 
 serverHub.Subscribe<RemoteClientConnectedEvent>(ConnectedHandler);
 serverHub.Subscribe<RemoteClientDisconnectedEvent>(DisconnectedHandler);
 
-// local hub creation
+// client hub
 var hub = new MetaPubSub();
 
 hub.Subscribe<ConnectedToServerEvent>(ConnectedToServerHandler);
 hub.Subscribe<DisconnectedFromServerEvent>(DisconnectedFromServerHandler);
 
-await hub.ConnectToServer(serverHub.PipeName);
+await hub.ConnectToServer("Meta");
 await hub.DisconnectFromServer();
 ```
 
