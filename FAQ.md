@@ -1,7 +1,10 @@
 # Table Of Contents
-"Access to the path is denied" error
-Detecting Connected and Disconnected events
-ConnectToServer vs TryConnectToServer and SubscribeOnServer vs TrySubscribeOnServer
+
+[["Access to the path is denied" error|FAQ#access-to-the-path-is-denied-error]]
+
+[[Detecting Connected and Disconnected events|FAQ#detecting-connected-and-disconnected-events]]
+
+[[ConnectToServer vs TryConnectToServer and SubscribeOnServer vs TrySubscribeOnServer|FAQ#connecttoserver-vs-tryconnecttoserver-and-subscribeonserver-vs-trysubscribeonserver]]
 
 ***
 
