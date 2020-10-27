@@ -1,5 +1,8 @@
 # Table Of Contents
 
+
+[[Logging|FAQ#logging]]
+
 [["Access to the path is denied" error|FAQ#access-to-the-path-is-denied-error]]
 
 [[Detecting Connected and Disconnected events|FAQ#detecting-connected-and-disconnected-events]]
@@ -9,7 +12,7 @@
 ***
 
 # Logging
-MetaPubSub logs it's messaging to Console and Trace outputs by default. But you can assign any logger on your choice. The TestServer demo application contains an example of how to use MetaPubSub with NLog.
+`MetaPubSub` logs it's messaging to Console and Trace outputs by default. But you can assign any logger on your choice. The `TestServer` demo application contains an example of how to use `MetaPubSub` with NLog.
 ***
 
 # "Access to the path is denied" error
