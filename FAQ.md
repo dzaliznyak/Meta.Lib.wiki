@@ -8,6 +8,10 @@
 
 ***
 
+# Logging
+MetaPubSub logs it's messaging to Console and Trace outputs by default. But you can assign any logger on your choice. The TestServer demo application contains an example of how to use MetaPubSub with NLog.
+***
+
 # "Access to the path is denied" error
 
 You may receive this message if the server-side `MetaPubSub` runs in a Windows process with elevated permissions but the client process is not. In this case, you need to define your own delegate method to create `NamedPipeServerStream`.
