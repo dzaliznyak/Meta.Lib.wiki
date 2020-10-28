@@ -2,4 +2,4 @@
 
 [[Frequently Asked Questions|FAQ]]
 
-[[How to use examples|HowTo]]
+[[How to use|HowTo]]
