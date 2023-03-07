@@ -1,71 +1,5 @@
 # How to use MetaPubSub
 
-## Preparing a message class
-Each message class must be derived from the IPubSubMessage interface:
-
-```c#
-public interface IPubSubMessage
-{
-    /// at least once delivery check - you can opt in to have an exception if no one subscribed to your message 
-    bool DeliverAtLeastOnce { get; }
-    /// time interval to wait for a subscriber (applicable if DeliverAtLeastOnce = true)
-    int WaitForSubscriberTimeout { get; }
-
-    /// Time interval during which the response message must be received otherwise the TimeoutException will be thrown
-    int ResponseTimeout { get; }
-
-    /// for internal use only
-    string RemoteConnectionId { get; set; }
-}
-```
-
-Also, you can derive it from PubSubMessageBase, which declaration is as follows:
-
-```c#
-public class PubSubMessageBase : IPubSubMessage
-{
-    public bool DeliverAtLeastOnce { get; set; }
-
-    public int WaitForSubscriberTimeout { get; set; }
-
-    public int ResponseTimeout { get; set; } = 5_000;
-
-    public string RemoteConnectionId { get; set; }
-}
-```
-
-Or you can define your own base class:
-
-```c#
-public class MessageBase : IPubSubMessage
-{
-    // set this to be the default value for all derived classes
-    public bool DeliverAtLeastOnce => true;
-
-    // default timeout in milliseconds (user for at least once delivery check)
-    public int WaitForSubscriberTimeout => 1_000;
-
-    // Time interval during which the response message must be received otherwise the TimeoutException will be thrown (user for Process())
-    public int ResponseTimeout => 5_000;
-
-    // required for internal message processing, leave it as is
-    public string RemoteConnectionId { get; set; }
-}
-```
-
-So your message declaration should look like this:
-
-```c#
-public class MyMessage : MessageBase // or PubSubMessageBase
-{
-    public string SomeData { get; }
-
-    public MyMessage(string data)
-    {
-        SomeData = data;
-    }
-}
-```
 
 ## Hub creation
 ```c#
@@ -85,42 +19,47 @@ hub.Unsubscribe<MyMessage>(OnMyMessage);
 ## Exceptions handling
 ```c#
 var hub = new MetaPubSub();
+var options = new PubSubOptions() { DeliverAtLeastOnce = true, WaitForSubscriberTimeout = 0 };
+var message = new MyMessage();
 
 try
 {
-    var message = new MyMessage
-    {
-        DeliverAtLeastOnce = true,
-    };
-
     // publishing a message when no one subscribed - NoSubscribersException
-    //await hub.Publish(message);
-
-    // publishing a message when no one subscribed and Timeout > 0 - TimeoutException
-    //message.Timeout = 100;
-    //await hub.Publish(message);
-
-    hub.Subscribe<MyMessage>(OnMyMessageHandlerWithException);
-
-    // publishing a message
-    await hub.Publish(message);
+    await hub.Publish(message, options);
 }
 catch (NoSubscribersException ex)
 {
-    // No one is subscribed to this message and (message.DeliverAtLeastOnce == true and message.Timeout == 0)
+    // No one is subscribed to this message and (DeliverAtLeastOnce == true and WaitForSubscriberTimeout == 0)
     Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
+}
+
+
+try
+{
+    // publishing a message when no one subscribed and WaitForSubscriberTimeout > 0 - TimeoutException
+    options.WaitForSubscriberTimeout = 100;
+    await hub.Publish(message, options);
 }
 catch (TimeoutException ex)
 {
-    // No one is subscribed to this message and (message.DeliverAtLeastOnce == true and message.Timeout > 0)
+    // No one is subscribed to this message and (DeliverAtLeastOnce == true and WaitForSubscriberTimeout > 0)
     Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
+}
+
+
+try
+{
+    hub.Subscribe<MyMessage>(OnMyMessageHandlerWithException);
+
+    // publishing a message
+    await hub.Publish(message, options);
 }
 catch (AggregateException ex)
 {
-    // All exceptions raised when a message processing by subscribers 
+    // When a message is processed by subscribers, any exceptions that are raised
     // can be caught by the publisher as an AggregateException.
-    // If some of the subscribers throw an exception, other subscribers 
-    // continues to process the message.
+    // Even if some subscribers throw an exception, the others
+    // will still continue to process the message.
     Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
     foreach (var innerEx in ex.InnerExceptions)
     {
@@ -128,23 +67,22 @@ catch (AggregateException ex)
     }
 }
 
-await hub.Unsubscribe<MyMessage>(OnMyMessageHandlerWithException);
+hub.Unsubscribe<MyMessage>(OnMyMessageHandlerWithException);
 ```
 
 ## At least once delivery check
 ```c#
 var hub = new MetaPubSub();
 
-var message = new MyMessage
-{
-    // if this not set, NoSubscribersException will not be thrown
-    DeliverAtLeastOnce = true
-};
+// if this not set, NoSubscribersException will not be thrown
+var options = new PubSubOptions() { DeliverAtLeastOnce = true };
+
+var message = new MyMessage();
 
 try
 {
     // publishing a message when no one is subscribed
-    await hub.Publish(message);
+    await hub.Publish(message, options);
 }
 catch (NoSubscribersException ex)
 {
@@ -153,7 +91,7 @@ catch (NoSubscribersException ex)
 }
 
 hub.Subscribe<MyMessage>(OnMyMessage);
-await hub.Publish(message);
+await hub.Publish(message, options);
 hub.Unsubscribe<MyMessage>(OnMyMessage);
 ```
 
@@ -162,56 +100,44 @@ You can define a predicate to subscribe only those messages you want to process.
 ```c#
 var hub = new MetaPubSub();
 
-// subscribing to MyMessage with a predicate that selects only error and critical messages
-hub.Subscribe<MyMessage>(OnMyMessage, m =>
-    m.LogSeverity == MetaLogErrorSeverity.Error ||
-    m.LogSeverity == MetaLogErrorSeverity.Fatal);
+// subscribing to MyMessage with a predicate
+hub.Subscribe<MyMessage>(OnMyMessage, m => m.Version > new Version(1, 0));
 
 // this message will be filtered and not handled
 var message1 = new MyMessage
 {
-    LogSeverity = MetaLogErrorSeverity.Information
+    Version = new Version(1, 0)
 };
 await hub.Publish(message1);
 
 // this message will be handled
 var message2 = new MyMessage
 {
-    LogSeverity = MetaLogErrorSeverity.Error
+    Version = new Version(1, 1)
 };
 
 await hub.Publish(message2);
 ```
 
 ## Timeout to wait for a subscriber
-Your message can be queued and wait until someone subscribed and processed it.
+Your message can be added to a queue and will wait there until someone subscribes to it and processes it.
 ```c#
-public async Task DeliverAtLeastOnceDelayedExample()
+var hub = new MetaPubSub();
+
+// a subscriber that will subscribe after the message has been published 
+var t = Task.Run(async () =>
 {
-    var hub = new MetaPubSub();
+    await Task.Delay(1500);
+    Console.WriteLine($"Subscribed to MyMessage at {DateTime.Now:HH:mm:ss.fff}");
+    hub.Subscribe<MyMessage>(OnMyMessage);
+});
 
-    // a subscriber that will subscribe after the message has been published 
-    var t = Task.Run(async () =>
-    {
-        await Task.Delay(1500);
-        Console.WriteLine($"Subscribed to MyMessage at {DateTime.Now:HH:mm:ss.fff}");
-        hub.Subscribe<MyMessage>(OnMyMessage);
-    });
+Console.WriteLine($"Start publishing and awaiting at {DateTime.Now:HH:mm:ss.fff}");
+// this method will wait until the subscriber receives the message or until timeout expired (10 seconds)
+await hub.Publish(new MyMessage(), new PubSubOptions() { DeliverAtLeastOnce = true, WaitForSubscriberTimeout = 10_000 });
+Console.WriteLine($"End awaiting at {DateTime.Now:HH:mm:ss.fff}");
 
-    // the message has the 10 seconds timeout and can wait until the subscriber come
-    var message = new MyMessage
-    {
-        DeliverAtLeastOnce = true, // this must be set to true
-        WaitForSubscriberTimeout = 10_000
-    };
-
-    Console.WriteLine($"Start publishing and awaiting at {DateTime.Now:HH:mm:ss.fff}");
-    // this method will wait until the subscriber receives the message or until timeout expired (10 seconds)
-    await hub.Publish(message);
-    Console.WriteLine($"End awaiting at {DateTime.Now:HH:mm:ss.fff}");
-
-    await hub.Unsubscribe<MyMessage>(OnMyMessage);
-}
+hub.Unsubscribe<MyMessage>(OnMyMessage);
 ```
 
 ## Scheduling a message
@@ -221,15 +147,9 @@ var hub = new MetaPubSub();
 
 hub.Subscribe<MyMessage>(OnMyMessage);
 
-var message = new MyMessage
-{ 
-    DeliverAtLeastOnce = true, 
-    Timeout = 1500 
-};
-
 // The message will be published after 3 seconds delay and after that, it can wait another 500 ms for a subscriber.
 // When using Schedule method there is no way to receive NoSubscriberException or AggregateException.
-hub.Schedule(message, millisecondsDelay: 3000);
+hub.Schedule(new MyMessage(), millisecondsDelay: 3000, new PubSubOptions() { DeliverAtLeastOnce = true, WaitForSubscriberTimeout = 1500 });
 Console.WriteLine($"Message scheduled at {DateTime.Now:HH:mm:ss.fff}, delay - 3 sec");
 
 // waiting before unsubscribing
@@ -250,8 +170,8 @@ var t = Task.Run(async () =>
 
 try
 {
-    // This method will wait for MyEvent one second, without need to Subscribe/Unsubscribe to this message.
-    // If the event will not arrive in a specified timeout the TimeoutException will be thrown.
+    // This method will wait for MyEvent one second.
+    // If the event will not arrive in a specified time period the TimeoutException will be thrown.
     MyEvent res = await hub.When<MyEvent>(millisecondsTimeout: 1000);
     Console.WriteLine($"Received MyEvent at {DateTime.Now:HH:mm:ss.fff}");
 }
@@ -264,42 +184,33 @@ catch (TimeoutException ex)
 ## Request-response pattern
 Send a message and wait for the response as a single awaitable method, without need to Subscribe/Unsubscribe to the response message.
 ```c#
-public static async Task ProcessExample()
+var hub = new MetaPubSub();
+
+// This handler should be placed somewhere in another module.
+// It processes MyMessage and publishes a MyEvent as a result. 
+Task Handler(MyMessage x)
 {
-    var hub = new MetaPubSub();
+    hub.Publish(new MyEvent());
+    return Task.CompletedTask;
+}
+hub.Subscribe<MyMessage>(Handler);
 
-    // This handler should be placed somewhere in another module.
-    // It processes MyMessage and publishes a MyEvent as a result. 
-    Task Handler(MyMessage x)
-    {
-        hub.Publish(new MyEvent());
-        return Task.CompletedTask;
-    }
-    hub.Subscribe<MyMessage>(Handler);
-
-    try
-    {
-        // This method will publish MyMessage and wait for MyEvent one second.
-        // If the event will not arrive in a specified timeout the TimeoutException will be thrown.
-
-        var message = new MyMessage 
-        { 
-            DeliverAtLeastOnce = true, 
-            WaitForSubscriberTimeout = 100, 
-            ResponseTimeout = 1_000
-        };
-        MyEvent res = await hub.Process<MyEvent>(message);
-        Console.WriteLine($"Received MyEvent at {DateTime.Now:HH:mm:ss.fff}");
-    }
-    catch (NoSubscribersException ex)
-    {
-        // no one is listening
-        Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
-    }
-    catch (TimeoutException ex)
-    {
-        Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
-    }
+try
+{
+    // This method will publish MyMessage and wait for MyEvent one second.
+    // If the event will not arrive in a specified timeout the TimeoutException will be thrown.
+    var message = new MyMessage();
+    MyEvent res = await hub.Process<MyMessage, MyEvent>(message, responseTimeoutMs: 1000, new PubSubOptions() { WaitForSubscriberTimeout = 100 });
+    Console.WriteLine($"Received MyEvent at {DateTime.Now:HH:mm:ss.fff}");
+}
+catch (NoSubscribersException ex)
+{
+    // no one is listening
+    Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
+}
+catch (TimeoutException ex)
+{
+    Console.WriteLine($"Exception {ex.GetType()}: {ex.Message}");
 }
 ```
 
@@ -323,9 +234,10 @@ var t2 = Task.Run(async () =>
     cts.Cancel();
 });
 
+
 try
 {
-    var res = await hub.When<MyEvent>(millisecondsTimeout: 200, cts.Token);
+    var res = await hub.When<MyEvent>(millisecondsTimeout: 200, match: null, cts.Token);
 }
 catch (OperationCanceledException)
 {
@@ -348,18 +260,21 @@ Task Handler(MyMessage x)
 // The server and the client hubs should be created in separate processes, 
 // this example is for demo only.
 var serverHub = new MetaPubSub();
+using var pipeServer = new PubSubPipeServer("Meta", serverHub);
 
 // Starting the hub as a server named 'Meta'.
-serverHub.StartServer("Meta");
+pipeServer.StartServer();
 
 // Client hub creation. There are can be several hubs connected to the same server.
 var clientHub = new MetaPubSub();
+using var pipeClient = new PubSubPipeClient("Meta", clientHub);
 
 // Connecting to the remote server.
-await clientHub.ConnectToServer("Meta");
+await pipeClient.ConnectToServer();
 
-// Subscribing to MyMessage on the server and locally at the same time.
-await clientHub.SubscribeOnServer<MyMessage>(Handler);
+// Subscribing to MyMessage on the server and locally
+await pipeClient.SubscribeOnServer<MyMessage>();
+clientHub.Subscribe<MyMessage>(Handler);
 
 // The server publishes a message.
 await serverHub.Publish(new MyMessage());
@@ -368,11 +283,12 @@ await serverHub.Publish(new MyMessage());
 await clientHub.Publish(new MyMessage());
 
 // Client hub sends a message to the server where it will be published and sent back.
-await clientHub.PublishOnServer(new MyMessage());
+await pipeClient.PublishOnServer(new MyMessage());
 
 // All three messages should be received.
 Debug.Assert(count == 3);
 
 // Unsubscribing both on the server-side and locally.
-await clientHub.Unsubscribe<MyMessage>(Handler);
+await pipeClient.UnsubscribeOnServer<MyMessage>();
+clientHub.Unsubscribe<MyMessage>(Handler);
 ```

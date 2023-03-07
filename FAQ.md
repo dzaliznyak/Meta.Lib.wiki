@@ -12,7 +12,7 @@
 ***
 
 # Logging
-`MetaPubSub` logs it's messaging to Console and Trace outputs by default. But you can assign any logger on your choice. The `TestServer` demo application contains an example of how to use `MetaPubSub` with NLog.
+`Meta.Lib` uses `ILogger` interface from `Microsoft.Extensions.Logging` namespace to log its internal events and errors. The `TestServer` demo application contains an example of how to create an `ILogger` implementation for the console application.
 ***
 
 # "Access to the path is denied" error
@@ -82,8 +82,12 @@ await hub.DisconnectFromServer();
 ***
 
 # ConnectToServer vs TryConnectToServer and SubscribeOnServer vs TrySubscribeOnServer
-The client re-establishes a lost connection with the server automatically. But what if the connection to the server is not yet established when the client starts? The client will get an exception when trying to call the `SubscribeOnServer` method. Next, we can implement the logic of waiting for a connection and subscribe for all the necessary events. But this must be done for each class that subscribes to events on the server, which leads to source code growth and duplication. In this case, the `TryConnect` and `TrySubscribeOnServer` methods come to the rescue.
-* `TryConnect` - connection to the server will be established as soon as it is available. Returns true if the connection has been established during the call otherwise returns false.
-* `TrySubscribeOnServer` - subscribes to a message locally and then trying to subscribe on the server. If the server is not connected returns false. Subscription will be made automatically after the server connection.
+When a client loses its connection to the server, it can automatically re-establish the connection. So you don't need the logic for listening for Disconnected/Connected events and resubscribing all required messages. However, if the Server is not yet started calling the `SubscribeOnServer` method will result in an exception. To address this, we could implement logic to wait for a connection and subscribe to the necessary events. However, this would require duplicating the code for each class that subscribes to server events, leading to code bloat.
 
-Using these methods, you no longer need to worry about whether there is a connection to the server at the time of the method call.
+To simplify this process, we can use the `TryConnect` and `TrySubscribeOnServer` methods. 
+
+* `TryConnect` establishes a connection to the server as soon as it's available, returning true if the connection is established during the call, and false otherwise. 
+
+* `TrySubscribeOnServer` returns false if the server isn't connected, and makes the subscription automatically once the server connection is established.
+
+With these methods, you don't need to worry about whether there's a connection to the server at the time of the method call, making it easier to handle connection issues in your code.
